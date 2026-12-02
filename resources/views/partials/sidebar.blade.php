@@ -23,6 +23,8 @@
                         <span class="ld-nav-link__text">{{ __($item['label']) }}</span>
                         @if (($item['badge'] ?? null) === 'updates' && ($updateCount ??= app(\App\Services\Updates\UpdateService::class)->availableCount()) > 0)
                             <span class="badge rounded-pill text-bg-primary ms-auto ld-nav-link__count" aria-label="{{ trans_choice(':count update available|:count updates available', $updateCount) }}">{{ $updateCount }}</span>
+                        @elseif (in_array($item['badge'] ?? null, ['qc_queue', 'qc_takedown', 'qc_reverted'], true) && ($qcBadge = app(\App\Services\Qc\QcSections::class)->badge(str_replace('qc_', '', $item['badge']))))
+                            <span class="badge rounded-pill text-bg-primary ms-auto ld-nav-link__count">{{ $qcBadge }}</span>
                         @endif
                         @if ($item['locked'])
                             <x-icon name="lock" size="14" class="ld-nav-link__badge" aria-label="{{ __('Not included in your plan') }}" />

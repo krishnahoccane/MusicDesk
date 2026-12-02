@@ -91,6 +91,24 @@ class Release extends Model
         return $this->hasMany(ReleaseStatusHistory::class)->latest('id');
     }
 
+    public function qcSubmissions(): HasMany
+    {
+        return $this->hasMany(QcSubmission::class)->orderByDesc('revision');
+    }
+
+    public function latestQcSubmission(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(QcSubmission::class)->latestOfMany('revision');
+    }
+
+    /** The release's current QC submission (latest revision), if any. */
+    public function currentQcSubmission(): ?QcSubmission
+    {
+        return $this->relationLoaded('qcSubmissions')
+            ? $this->qcSubmissions->first()
+            : $this->qcSubmissions()->first();
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

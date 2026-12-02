@@ -1,0 +1,84 @@
+// ==========================================================================
+// Quality Control module — the workflow timeline and the builder.
+// ==========================================================================
+
+.ld-qc-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+        position: relative;
+        display: flex;
+        gap: 0.9rem;
+        padding-bottom: 1.25rem;
+
+        // connector line down to the next step
+        &:not(:last-child)::before {
+            content: '';
+            position: absolute;
+            left: 15px;
+            top: 32px;
+            bottom: 0;
+            width: 2px;
+            background: var(--ld-border);
+        }
+    }
+
+    &__dot {
+        position: relative;
+        z-index: 1;
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 0.8rem;
+        font-weight: 700;
+        background: var(--ld-surface-2);
+        color: var(--ld-text-muted);
+        box-shadow: inset 0 0 0 1px var(--ld-border);
+    }
+
+    &__dot--active { background: var(--ld-accent); color: #fff; box-shadow: 0 0 0 4px color-mix(in oklab, var(--ld-accent) 25%, transparent); }
+    &__dot--approved { background: var(--ld-success); color: #fff; box-shadow: none; }
+    &__dot--rejected { background: var(--ld-danger); color: #fff; box-shadow: none; }
+    &__dot--reverted { background: var(--ld-warning); color: #fff; box-shadow: none; }
+    &__dot--invalidated { background: var(--ld-surface-2); color: var(--ld-text-subtle); }
+
+    &__body { padding-top: 0.25rem; min-width: 0; }
+
+    .is-active &__body { }
+}
+
+// Workflow builder (Settings → QC Workflow)
+.ld-qc-step {
+    border: 1px solid var(--ld-border);
+    border-radius: var(--ld-radius);
+    background: var(--ld-surface);
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+
+    &.is-dragging { opacity: 0.5; }
+    &.is-over { box-shadow: 0 0 0 2px var(--ld-accent); }
+}
+
+.ld-qc-step__handle {
+    cursor: grab;
+    color: var(--ld-text-subtle);
+    &:active { cursor: grabbing; }
+}
+
+.ld-qc-step__index {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, var(--ld-accent), var(--ld-accent-2));
+}

@@ -39,10 +39,10 @@
 
     @if (! $release->trashed() && ! $release->status->isEditable())
         <x-alert variant="info" class="mb-4">{{ __('This release is :status, so its details and tracks are locked.', ['status' => strtolower($release->status->label())]) }}
-            @if (in_array('reopen', $actions, true))
-                {{ __('Reopen it as a draft to make changes.') }}
-            @elseif ($release->deliveries_count > 0 && in_array($release->status, [App\Enums\ReleaseStatus::Approved, App\Enums\ReleaseStatus::Ready], true))
-                {{ __('It is in stores: take it down everywhere (or remove pending stores) before it can be reopened.') }}
+            @if ($release->status === App\Enums\ReleaseStatus::Submitted)
+                {{ __('It is in quality control. A reviewer can reject it or return it to you for changes.') }}
+            @elseif (in_array($release->status, [App\Enums\ReleaseStatus::Approved, App\Enums\ReleaseStatus::Ready], true))
+                {{ __('It has passed quality control.') }}
             @endif
         </x-alert>
     @endif

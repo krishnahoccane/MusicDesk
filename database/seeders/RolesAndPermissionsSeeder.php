@@ -51,19 +51,19 @@ class RolesAndPermissionsSeeder extends Seeder
             SystemRole::SuperAdmin->value => '*',
             SystemRole::LabelManager->value => array_values(array_diff($all, [
                 'users.manage', 'roles.manage', 'settings.manage', 'backups.manage', 'license.manage', 'plugins.manage', 'updates.manage',
-            ])),
+            ])),  // includes qc.view, qc.review, qc.manage
             SystemRole::ArtistManager->value => [
                 'artists.view', 'artists.create', 'artists.update',
                 'releases.view', 'releases.create', 'releases.update', 'releases.submit',
                 'tracks.view', 'tracks.create', 'tracks.update',
                 'contributors.view', 'contributors.manage',
                 'contracts.view', 'documents.view', 'documents.manage',
-                'distribution.view', 'reports.view', 'labels.view',
+                'distribution.view', 'reports.view', 'labels.view', 'qc.view',
             ],
             SystemRole::DistributionManager->value => [
                 'artists.view', 'releases.view', 'releases.review', 'tracks.view', 'tracks.download_master',
                 'contributors.view', 'distribution.view', 'distribution.manage', 'dsps.manage', 'labels.view',
-                'reports.view', 'reports.export',
+                'reports.view', 'reports.export', 'qc.view', 'qc.review',
             ],
             SystemRole::Accountant->value => [
                 'artists.view', 'releases.view', 'tracks.view', 'contracts.view', 'labels.view',
@@ -72,7 +72,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ],
             SystemRole::Viewer->value => [
                 'artists.view', 'releases.view', 'tracks.view', 'contributors.view',
-                'distribution.view', 'reports.view', 'labels.view',
+                'distribution.view', 'reports.view', 'labels.view', 'qc.view',
             ],
             SystemRole::Artist->value => self::ARTIST_PERMISSIONS,
         ];

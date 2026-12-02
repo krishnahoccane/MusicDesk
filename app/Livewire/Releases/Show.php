@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Releases;
 
+use App\Enums\ReleaseStatus;
 use App\Livewire\Concerns\EnforcesLicense;
 use App\Models\ActivityLog;
 use App\Models\Release;
@@ -27,11 +28,6 @@ class Show extends Component
 
     #[Url(except: 'overview')]
     public string $tab = 'overview';
-
-    /** Workflow action waiting for a comment (reject / reopen). */
-    public ?string $pendingAction = null;
-
-    public string $comment = '';
 
     public function mount(Release $release): void
     {
@@ -67,29 +63,14 @@ class Show extends Component
         $this->release->refresh();
     }
 
-    public function act(string $action, ReleaseWorkflow $workflow): void
+    /** Submit (or resubmit) the release to the Quality Control module. */
+    public function submit(\App\Services\Qc\QcWorkflowEngine $engine): void
     {
         $this->ensureLicenseAllowsWrites();
         $this->ensureFeature('releases');
 
-        if (! in_array($action, $workflow->available(auth()->user(), $this->release), true)) {
-            abort(403);
-        }
-
-        if ($workflow->requiresComment($action) && $this->pendingAction !== $action) {
-            $this->pendingAction = $action;
-            $this->comment = '';
-            $this->resetValidation();
-
-            return;
-        }
-
-        if ($workflow->requiresComment($action)) {
-            $this->validate(['comment' => ['required', 'string', 'max:2000']], [], ['comment' => __('comment')]);
-        }
-
         try {
-            $workflow->transition(auth()->user(), $this->release, $action, $this->comment !== '' ? $this->comment : null);
+            $engine->submit(auth()->user(), $this->release);
         } catch (RuntimeException $e) {
             $this->dispatch('toast', message: $e->getMessage(), type: 'danger');
 
@@ -97,15 +78,8 @@ class Show extends Component
         }
 
         $this->release->refresh();
-        $this->reset('pendingAction', 'comment');
-        $this->dispatch('toast', message: __('Status changed to :status.', ['status' => $this->release->status->label()]), type: 'success');
+        $this->dispatch('toast', message: __('Submitted for quality control.'), type: 'success');
         $this->dispatch('release-updated');
-    }
-
-    public function cancelAction(): void
-    {
-        $this->reset('pendingAction', 'comment');
-        $this->resetValidation();
     }
 
     public function delete(ReleaseService $releases)
@@ -144,11 +118,22 @@ class Show extends Component
         $release->load(['artists:artists.id,artists.name,artists.photo_path', 'genre:id,name', 'language:id,name']);
         $release->loadCount(['tracks', 'deliveries']);
 
+        $checklist = $workflow->checklist($release);
+        $submission = $release->currentQcSubmission();
+        $complete = collect($checklist)->every(fn ($i) => $i['ok']);
+        // Submit is offered on a complete, editable release that is not already in QC.
+        $canSubmit = ! $release->trashed()
+            && auth()->user()->can('releases.submit')
+            && in_array($release->status, [ReleaseStatus::Draft, ReleaseStatus::Rejected], true)
+            && (! $submission || ! $submission->status->isOpen())
+            && $complete;
+
         $data = [
             'tabs' => $this->tabs(),
-            'actions' => $workflow->available(auth()->user(), $release),
-            'actionLabels' => ReleaseWorkflow::labels(),
-            'checklist' => $workflow->checklist($release),
+            'checklist' => $checklist,
+            'submission' => $submission,
+            'canSubmit' => $canSubmit,
+            'complete' => $complete,
         ];
 
         if ($this->tab === 'history') {

@@ -36,6 +36,18 @@ return [
     ],
 
     [
+        'label' => 'Quality Control',
+        'items' => [
+            ['label' => 'QC Queue', 'icon' => 'inbox', 'route' => 'qc.queue', 'active' => 'qc.queue', 'permission' => 'qc.view', 'feature' => 'releases', 'badge' => 'qc_queue'],
+            ['label' => 'Approved', 'icon' => 'circle-check-big', 'route' => 'qc.approved', 'active' => 'qc.approved', 'permission' => 'qc.view', 'feature' => 'releases'],
+            ['label' => 'Rejected', 'icon' => 'circle-x', 'route' => 'qc.rejected', 'active' => 'qc.rejected', 'permission' => 'qc.view', 'feature' => 'releases'],
+            ['label' => 'Drafts', 'icon' => 'file-pen', 'route' => 'qc.drafts', 'active' => 'qc.drafts', 'permission' => 'qc.view', 'feature' => 'releases'],
+            ['label' => 'Takedown', 'icon' => 'circle-arrow-down', 'route' => 'qc.takedown', 'active' => 'qc.takedown', 'permission' => 'qc.view', 'feature' => 'releases', 'badge' => 'qc_takedown'],
+            ['label' => 'Reverted', 'icon' => 'undo-2', 'route' => 'qc.reverted', 'active' => 'qc.reverted', 'permission' => 'qc.view', 'feature' => 'releases', 'badge' => 'qc_reverted'],
+        ],
+    ],
+
+    [
         'label' => 'Business',
         'items' => [
             ['label' => 'Distribution', 'icon' => 'send', 'route' => 'distribution.index', 'active' => 'distribution.*', 'permission' => 'distribution.view', 'feature' => 'distribution'],

@@ -16,7 +16,7 @@ return [
     'product' => [
         'name' => 'LabelDesk',
         'code' => 'LABELDESK',
-        'version' => '4.4.0',
+        'version' => '4.4.1',
         'vendor' => 'MusicDesk',
         'website' => 'https://musicdesk.tech',
     ],

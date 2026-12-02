@@ -97,6 +97,18 @@ Route::middleware(['auth', 'auth.session', 'active', 'license'])->group(function
         });
     });
 
+    // Catalog → Quality Control (license feature "releases")
+    Route::middleware('feature:releases')->prefix('qc')->name('qc.')->group(function () {
+        foreach ([App\Services\Qc\QcSections::SECTIONS] as $sections) {
+            foreach ($sections as $section) {
+                Route::get($section, App\Livewire\Qc\Sections::class)
+                    ->defaults('section', $section)->middleware('permission:qc.view')->name($section);
+            }
+        }
+        Route::get('releases/{release}', App\Livewire\Qc\Review::class)
+            ->middleware('permission:qc.view')->name('review');
+    });
+
     // Business → Distribution (license feature "distribution")
     Route::middleware('feature:distribution')->group(function () {
         Route::get('distribution', DistributionIndex::class)->middleware('permission:distribution.view')->name('distribution.index');
@@ -157,6 +169,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'license'])->group(function
         Route::get('settings/website/pages', \App\Livewire\Settings\WebsitePages::class)->name('settings.website.pages');
         Route::get('settings/website/home', \App\Livewire\Settings\WebsiteHome::class)->name('settings.website.home');
         Route::get('settings/security', \App\Livewire\Settings\Security::class)->name('settings.security');
+        Route::get('settings/qc-workflow', \App\Livewire\Settings\QcWorkflow::class)->middleware('permission:qc.manage')->name('settings.qc');
         Route::get('settings/appearance/login-preview/{design}', LoginPreviewController::class)
             ->whereIn('design', array_keys(Appearance::LOGIN_LAYOUTS))->name('settings.appearance.login-preview');
         Route::get('system', SystemInfo::class)->name('system.index');

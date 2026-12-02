@@ -2,14 +2,17 @@
 
 namespace Tests\Feature\Catalog;
 
+use App\Enums\ReleaseStatus;
 use App\Enums\SystemRole;
-use App\Exceptions\CatalogException;
 use App\Livewire\Releases\Show;
 use App\Livewire\Tracks\Form as TrackForm;
+use App\Models\QcWorkflow;
 use App\Models\Release;
 use App\Models\User;
 use App\Services\Catalog\ReleaseWorkflow;
+use App\Services\Qc\QcWorkflowEngine;
 use Database\Seeders\CatalogReferenceSeeder;
+use Database\Seeders\QcWorkflowSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +20,11 @@ use Livewire\Livewire;
 use Tests\Support\CreatesCatalog;
 use Tests\TestCase;
 
+/**
+ * Release-side of quality control: the completeness gate shown on the release page, that content is
+ * locked while a release is in QC, and that it reopens for editing after a rejection. The QC engine
+ * itself (steps, reviewers, reverts, audit) is covered by Tests\Feature\Qc\QcWorkflowTest.
+ */
 class ReleaseWorkflowTest extends TestCase
 {
     use CreatesCatalog, RefreshDatabase;
@@ -28,12 +36,17 @@ class ReleaseWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed([RolesAndPermissionsSeeder::class, CatalogReferenceSeeder::class]);
+        $this->seed([RolesAndPermissionsSeeder::class, CatalogReferenceSeeder::class, QcWorkflowSeeder::class]);
         $this->activateLicense();
         Storage::fake('local');
 
         $this->artistManager = $this->makeUser(SystemRole::ArtistManager);     // can submit, not review
         $this->reviewer = $this->makeUser(SystemRole::DistributionManager);    // can review
+
+        // Make the reviewer an authorized reviewer on every step of the default workflow.
+        foreach (QcWorkflow::query()->firstOrFail()->steps as $step) {
+            $step->users()->sync([$this->reviewer->id]);
+        }
     }
 
     public function test_incomplete_release_cannot_be_submitted(): void
@@ -41,92 +54,64 @@ class ReleaseWorkflowTest extends TestCase
         $release = Release::factory()->create();
 
         Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release])
-            ->call('act', 'submit')
+            ->call('submit')
             ->assertDispatched('toast', type: 'danger');
 
-        $this->assertSame('draft', $release->fresh()->status->value);
+        $this->assertSame(ReleaseStatus::Draft, $release->fresh()->status);
+        $this->assertNull($release->fresh()->currentQcSubmission());
+
         $checklist = collect(app(ReleaseWorkflow::class)->checklist($release))->pluck('ok', 'label');
         $this->assertFalse($checklist[__('Artwork')]);
         $this->assertFalse($checklist[__('At least one track')]);
     }
 
-    public function test_full_approval_cycle_with_history(): void
+    public function test_content_is_locked_during_qc_and_reopens_after_rejection(): void
     {
         $release = $this->completeRelease();
         $this->assertTrue(collect(app(ReleaseWorkflow::class)->checklist($release))->every(fn ($i) => $i['ok']));
 
-        // Artist Manager submits.
-        Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release])->call('act', 'submit');
-        $this->assertSame('submitted', $release->fresh()->status->value);
-        $this->assertNotNull($release->fresh()->submitted_at);
+        // Artist Manager submits for quality control.
+        Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release])->call('submit');
+        $release->refresh();
+        $this->assertSame(ReleaseStatus::Submitted, $release->status);
+        $submission = $release->currentQcSubmission();
+        $this->assertNotNull($submission);
 
-        // …but cannot approve.
-        Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release->fresh()])->call('act', 'approve')->assertForbidden();
-
-        // Content is locked while under review.
+        // The submitter cannot act on the QC review, and content is locked while under review.
         $this->actingAs($this->artistManager)->get(route('releases.edit', $release))->assertForbidden();
         $this->actingAs($this->artistManager)->get(route('releases.tracks.create', $release))->assertForbidden();
         Livewire::actingAs($this->artistManager)->test(TrackForm::class, ['track' => $this->trackOf($release)])
             ->set('title', 'Changed')->call('save')->assertForbidden();
 
-        // Reviewer starts the review and requests changes (comment required).
-        $page = Livewire::actingAs($this->reviewer)->test(Show::class, ['release' => $release->fresh()]);
-        $page->call('act', 'start_review');
-        $this->assertSame('in_review', $release->fresh()->status->value);
-        $page->call('act', 'reject')->assertSet('pendingAction', 'reject');
-        $page->call('act', 'reject')->assertHasErrors('comment');
-        $page->set('comment', 'Please fix the ℗ line.')->call('act', 'reject')->assertHasNoErrors();
-        $this->assertSame('rejected', $release->fresh()->status->value);
-
-        // Back to editable; resubmit, approve, mark ready.
+        // A reviewer rejects the first step; the release becomes editable again.
+        app(QcWorkflowEngine::class)->reject($this->reviewer, $submission->fresh(), 'Please fix the ℗ line.');
+        $release->refresh();
+        $this->assertSame(ReleaseStatus::Rejected, $release->status);
+        $this->assertTrue($release->status->isEditable());
         $this->actingAs($this->artistManager)->get(route('releases.edit', $release))->assertOk();
-        Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release->fresh()])->call('act', 'submit');
-        Livewire::actingAs($this->reviewer)->test(Show::class, ['release' => $release->fresh()])->call('act', 'approve');
-        $this->assertSame('approved', $release->fresh()->status->value);
-        $this->assertNotNull($release->fresh()->approved_at);
-        Livewire::actingAs($this->reviewer)->test(Show::class, ['release' => $release->fresh()])->call('act', 'mark_ready');
-        $this->assertSame('ready', $release->fresh()->status->value);
 
-        $history = $release->history()->get()->reverse()->values();
+        // The rejection reason is retained on the submission's audit trail.
         $this->assertSame(
-            ['submitted', 'in_review', 'rejected', 'submitted', 'approved', 'ready'],
-            $history->map(fn ($h) => $h->to_status->value)->all(),
+            'Please fix the ℗ line.',
+            $submission->fresh()->events()->where('action', 'rejected')->first()?->reason,
         );
-        $this->assertSame('Please fix the ℗ line.', $history[2]->comment);
-        $this->assertSame($this->reviewer->id, $history[2]->user_id);
-        $this->assertDatabaseHas('activity_logs', ['event' => 'release.approve']);
     }
 
-    public function test_reopen_requires_review_permission_and_a_comment(): void
+    public function test_release_that_passes_all_steps_becomes_ready_and_cannot_be_deleted(): void
     {
         $release = $this->completeRelease();
-        $release->forceFill(['status' => 'approved'])->save();
+        $submission = app(QcWorkflowEngine::class)->submit($this->artistManager, $release);
 
-        Livewire::actingAs($this->artistManager)->test(Show::class, ['release' => $release])->call('act', 'reopen')->assertForbidden();
+        // Approve every step in order.
+        foreach ($submission->snapshotSteps() as $i => $step) {
+            app(QcWorkflowEngine::class)->approveStep($this->reviewer, $submission->fresh());
+        }
 
-        $this->expectException(CatalogException::class);
-        app(ReleaseWorkflow::class)->transition($this->reviewer, $release, 'reopen', '  ');
-    }
+        $release->refresh();
+        $this->assertSame(ReleaseStatus::Ready, $release->status);
 
-    public function test_stale_transitions_are_refused(): void
-    {
-        $release = $this->completeRelease();
-        $release->forceFill(['status' => 'submitted'])->save();
-        $stale = Release::query()->find($release->id);
-
-        app(ReleaseWorkflow::class)->transition($this->reviewer, $release, 'approve');
-
-        // A second reviewer acting on an out-of-date page cannot reject an approved release.
-        $this->expectException(CatalogException::class);
-        app(ReleaseWorkflow::class)->transition($this->reviewer, $stale, 'reject', 'Too late');
-    }
-
-    public function test_approved_release_cannot_be_deleted(): void
-    {
-        $release = $this->completeRelease();
-        $release->forceFill(['status' => 'approved'])->save();
+        // A release that has cleared QC is locked and cannot be deleted, even by an admin.
         $admin = $this->makeUser(SystemRole::SuperAdmin);
-
         Livewire::actingAs($admin)->test(Show::class, ['release' => $release])->call('delete')->assertForbidden();
         $this->assertNotSoftDeleted($release);
     }

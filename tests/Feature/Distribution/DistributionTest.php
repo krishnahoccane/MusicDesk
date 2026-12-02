@@ -13,7 +13,6 @@ use App\Models\LicenseActivation;
 use App\Models\Release;
 use App\Models\ReleaseDelivery;
 use App\Models\User;
-use App\Services\Catalog\ReleaseWorkflow;
 use App\Services\Distribution\DistributionService;
 use App\Services\License\LicenseValidationService;
 use Database\Seeders\CatalogReferenceSeeder;
@@ -180,29 +179,25 @@ class DistributionTest extends TestCase
         $this->assertSame(2, ReleaseDelivery::query()->count());
     }
 
-    public function test_release_cannot_be_reopened_while_in_stores(): void
+    public function test_delivered_release_stays_locked_and_offers_no_reopen(): void
     {
         $service = app(DistributionService::class);
         $service->addDeliveries($this->manager, $this->release, [$this->spotify->id]);
         $delivery = $this->deliveryFor($this->spotify);
         $service->transition($this->manager, $delivery, 'deliver');
 
-        // The page no longer offers "Reopen", and the service refuses it too.
+        // Since 4.4.1 there is no "reopen to draft" action anywhere: the release page offers no such
+        // control, and a delivered release remains Ready (locked). Removing it from stores is done
+        // through the Distribution takedown flow, not by reopening the release.
+        $this->release->refresh();
+        $this->assertSame('ready', $this->release->status->value);
+        $this->assertFalse($this->release->status->isEditable());
+
         Livewire::actingAs($this->manager)->test(Show::class, ['release' => $this->release])
             ->assertDontSee('Reopen as draft')
-            ->call('act', 'reopen')->assertForbidden();
-        try {
-            app(ReleaseWorkflow::class)->transition($this->manager, $this->release, 'reopen', 'Fix typo');
-            $this->fail('Expected refusal.');
-        } catch (CatalogException) {
-            $this->assertSame('ready', $this->release->fresh()->status->value);
-        }
+            ->assertDontSee('reopen');
 
-        $service->transition($this->manager, $delivery->fresh(), 'request_takedown', 'Fix metadata');
-        $service->transition($this->manager, $delivery->fresh(), 'confirm_takedown');
-
-        app(ReleaseWorkflow::class)->transition($this->manager, $this->release->fresh(), 'reopen', 'Fix typo');
-        $this->assertSame('draft', $this->release->fresh()->status->value);
+        $this->actingAs($this->manager)->get(route('releases.edit', $this->release))->assertForbidden();
     }
 
     public function test_store_management(): void

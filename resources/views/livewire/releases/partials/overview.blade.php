@@ -50,49 +50,51 @@
         @if (! $release->trashed())
             <div class="card mb-3">
                 <div class="card-header">
-                    <x-icon name="git-pull-request-arrow" size="18" class="text-muted" />
-                    <h2 class="card-title">{{ __('Workflow') }}</h2>
-                    <x-badge :variant="$release->status->variant()" class="ms-auto">{{ $release->status->label() }}</x-badge>
+                    <x-icon name="shield-check" size="18" class="text-muted" />
+                    <h2 class="card-title">{{ __('Quality control') }}</h2>
+                    @if ($submission)
+                        <x-badge :variant="$submission->status->variant()" class="ms-auto">{{ $submission->status->label() }}</x-badge>
+                    @else
+                        <x-badge :variant="$release->status->variant()" class="ms-auto">{{ $release->status->label() }}</x-badge>
+                    @endif
                 </div>
                 <div class="card-body">
-                    @if ($pendingAction)
-                        <form wire:submit="act('{{ $pendingAction }}')" novalidate>
-                            <label for="wf-comment" class="form-label">
-                                {{ $pendingAction === 'reject' ? __('What needs to change?') : __('Why reopen this release?') }}
-                            </label>
-                            <textarea id="wf-comment" wire:model="comment" rows="3" maxlength="2000" autofocus
-                                      @class(['form-control mb-2', 'is-invalid' => $errors->has('comment')])></textarea>
-                            @error('comment') <div class="invalid-feedback mb-2">{{ $message }}</div> @enderror
-                            <div class="d-flex gap-2">
-                                <button type="submit" class="btn btn-primary">{{ $actionLabels[$pendingAction] }}</button>
-                                <button type="button" class="btn btn-light" wire:click="cancelAction">{{ __('Cancel') }}</button>
-                            </div>
-                        </form>
-                    @elseif ($actions === [])
-                        <p class="small text-muted mb-0">
-                            @if ($release->status === App\Enums\ReleaseStatus::Ready)
-                                {{ __('This release is ready for delivery.') }}
-                            @else
-                                {{ __('There is nothing for you to do at this stage.') }}
+                    @if ($submission && $submission->status->isOpen())
+                        <p class="small text-muted mb-2">
+                            {{ __('In quality control (revision :rev).', ['rev' => $submission->revision]) }}
+                            @if ($submission->current_step !== null)
+                                {{ __('Current step: :step.', ['step' => $submission->stepName($submission->current_step)]) }}
                             @endif
                         </p>
+                        @can('qc.view')
+                            <a href="{{ route('qc.review', $release) }}" class="btn btn-light btn-sm">{{ __('Open QC review') }} <x-icon name="arrow-right" size="14" /></a>
+                        @endcan
+                    @elseif ($submission && $submission->status === App\Enums\QcStatus::Approved)
+                        <p class="small text-muted mb-2"><x-icon name="circle-check-big" size="15" class="text-success" /> {{ __('Passed quality control and is ready for delivery.') }}</p>
+                        @can('qc.view')
+                            <a href="{{ route('qc.review', $release) }}" class="small">{{ __('View QC history') }}</a>
+                        @endcan
                     @else
-                        <div class="d-flex flex-wrap gap-2">
-                            @foreach ($actions as $action)
-                                <button type="button" wire:click="act('{{ $action }}')" wire:loading.attr="disabled"
-                                        @class(['btn', 'btn-primary' => in_array($action, ['submit', 'approve', 'mark_ready', 'start_review'], true), 'btn-light' => ! in_array($action, ['submit', 'approve', 'mark_ready', 'start_review'], true)])
-                                        @if (in_array($action, ['withdraw'], true)) wire:confirm="{{ __('Withdraw the submission and return the release to draft?') }}" @endif>
-                                    {{ $actionLabels[$action] }}
-                                </button>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    @php($lastRejection = $release->status === App\Enums\ReleaseStatus::Rejected ? $release->history()->where('to_status', 'rejected')->first() : null)
-                    @if ($lastRejection?->comment)
-                        <x-alert variant="warning" class="mt-3 mb-0" :title="__('Changes requested')">
-                            <span style="white-space: pre-line">{{ $lastRejection->comment }}</span>
-                        </x-alert>
+                        {{-- Rejected / reverted-to-user / never submitted --}}
+                        @if ($submission && in_array($submission->status, [App\Enums\QcStatus::Rejected, App\Enums\QcStatus::Reverted], true))
+                            @php($reason = $submission->events()->whereIn('action', ['rejected', 'reverted_user'])->first())
+                            <x-alert variant="warning" class="mb-3" :title="$submission->status === App\Enums\QcStatus::Rejected ? __('Changes requested') : __('Returned for corrections')">
+                                @if ($reason?->reason) <span style="white-space: pre-line">{{ $reason->reason }}</span> @endif
+                            </x-alert>
+                        @endif
+                        @if ($canSubmit)
+                            <button type="button" class="btn btn-primary" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
+                                    wire:confirm="{{ $submission ? __('Resubmit for quality control? It starts again from the first step.') : __('Submit this release for quality control?') }}">
+                                <span wire:loading wire:target="submit" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                                {{ $submission ? __('Resubmit for QC') : __('Submit for quality control') }}
+                            </button>
+                        @elseif (! $complete)
+                            <p class="small text-muted mb-0">{{ __('Complete the checklist below before submitting for quality control.') }}</p>
+                        @elseif (! auth()->user()->can('releases.submit'))
+                            <p class="small text-muted mb-0">{{ __('You do not have permission to submit releases.') }}</p>
+                        @else
+                            <p class="small text-muted mb-0">{{ __('This release is ready for delivery.') }}</p>
+                        @endif
                     @endif
                 </div>
             </div>

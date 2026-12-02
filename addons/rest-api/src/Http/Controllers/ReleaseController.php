@@ -7,7 +7,7 @@ use App\Enums\ReleaseStatus;
 use App\Enums\ReleaseType;
 use App\Models\Release;
 use App\Services\Catalog\ReleaseService;
-use App\Services\Catalog\ReleaseWorkflow;
+use App\Services\Qc\QcWorkflowEngine;
 use App\Support\Identifiers;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -19,13 +19,21 @@ use LabelDesk\Addons\RestApi\Support\Presenter;
 
 /**
  * /api/v1/releases — same rules as Catalog → Releases (ReleasePolicy,
- * ReleaseService, ReleaseWorkflow, artist-account scope).
+ * ReleaseService, artist-account scope). Since 4.4.1 the approval workflow is the
+ * Quality Control module, so the only release-level workflow actions are submitting
+ * (and resubmitting after a rejection) to QC; reviewer decisions live in the QC module.
  */
 class ReleaseController extends Controller
 {
+    /** Release-level QC actions exposed by the API, with human labels. */
+    public const ACTIONS = [
+        'submit' => 'Submit for quality control',
+        'resubmit' => 'Resubmit for quality control',
+    ];
+
     public function __construct(
         protected ReleaseService $releases,
-        protected ReleaseWorkflow $workflow,
+        protected QcWorkflowEngine $qc,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -66,7 +74,7 @@ class ReleaseController extends Controller
         $release = $this->find($id);
         $this->authorize('view', $release);
 
-        return $this->item(Presenter::release($release, $this->workflow->available($this->user(), $release)));
+        return $this->item(Presenter::release($release, $this->availableActions($release)));
     }
 
     public function store(Request $request): JsonResponse
@@ -114,27 +122,49 @@ class ReleaseController extends Controller
         return $this->item($this->present($release));
     }
 
-    /** POST /releases/{id}/workflow {"action": "submit", "comment": "…"} — submit, withdraw, approve … */
+    /** POST /releases/{id}/workflow {"action": "submit"} — submit (or resubmit) the release to Quality Control. */
     public function transition(Request $request, string $id): JsonResponse
     {
         $release = $this->find($id);
         $this->authorize('view', $release);
 
         $data = $request->validate([
-            'action' => ['required', 'string', Rule::in(array_keys(ReleaseWorkflow::labels()))],
+            'action' => ['required', 'string', Rule::in(array_keys(self::ACTIONS))],
             'comment' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $available = $this->workflow->available($this->user(), $release);
+        $available = $this->availableActions($release);
         if (! in_array($data['action'], $available, true)) {
             throw new ApiException(409, 'transition_not_allowed', __('":action" is not possible for this release right now, or your account may not do it.', [
                 'action' => $data['action'],
             ]), ['status' => $release->status->value, 'available_actions' => $available]);
         }
 
-        $release = $this->workflow->transition($this->user(), $release, $data['action'], $data['comment'] ?? null);
+        match ($data['action']) {
+            'submit' => $this->qc->submit($this->user(), $release),
+            'resubmit' => $this->qc->resubmit($this->user(), $release),
+        };
 
-        return $this->item($this->present($release));
+        return $this->item($this->present($release->fresh()));
+    }
+
+    /**
+     * Release-level QC actions the current user may take right now.
+     *
+     * @return list<string>
+     */
+    protected function availableActions(Release $release): array
+    {
+        if ($release->trashed() || ! $this->user()->can('releases.submit')) {
+            return [];
+        }
+
+        // Status-based, like the app: completeness is enforced when the submission is actually attempted.
+        return match ($release->status) {
+            ReleaseStatus::Draft => ['submit'],
+            ReleaseStatus::Rejected => ['resubmit'],
+            default => [],
+        };
     }
 
     protected function find(string $id): Release
@@ -147,7 +177,7 @@ class ReleaseController extends Controller
     {
         $fresh = $this->find((string) $release->id);
 
-        return Presenter::release($fresh, $this->workflow->available($this->user(), $fresh));
+        return Presenter::release($fresh, $this->availableActions($fresh));
     }
 
     /**

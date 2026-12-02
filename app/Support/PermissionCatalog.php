@@ -41,6 +41,11 @@ class PermissionCatalog
                 'releases.submit' => __('Submit releases for review'),
                 'releases.review' => __('Approve or reject releases'),
             ]],
+            'qc' => ['label' => __('Quality Control'), 'permissions' => [
+                'qc.view' => __('View the QC queue and submissions'),
+                'qc.review' => __('Review releases (approve, reject, revert)'),
+                'qc.manage' => __('Manage QC workflows and override reviews'),
+            ]],
             'tracks' => ['label' => __('Tracks'), 'permissions' => [
                 'tracks.view' => __('View tracks'),
                 'tracks.create' => __('Create tracks'),

@@ -161,29 +161,39 @@ class CatalogEndpointsTest extends TestCase
         $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'submit'])
             ->assertStatus(422)->assertJsonPath('error.code', 'rule_violation');
 
-        $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'approve'])
+        // A known action that is not available for a draft (resubmit is only for rejected releases) → 409.
+        $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'resubmit'])
             ->assertStatus(409)
             ->assertJsonPath('error.code', 'transition_not_allowed')
             ->assertJsonPath('error.details.status', 'draft');
 
+        // An unknown action is a validation error, not a workflow error.
+        $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'approve'])
+            ->assertStatus(422)->assertJsonStructure(['error' => ['details' => ['fields' => ['action']]]]);
+
+        // While the release is in QC it is locked and offers no release-level workflow action.
         $release->forceFill(['status' => 'submitted'])->save();
         $this->api()->patchJson("/api/v1/releases/{$release->id}", ['title' => 'Changed'])->assertStatus(403);
         $this->api()->deleteJson("/api/v1/releases/{$release->id}")->assertStatus(403);
-
-        $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'withdraw'])
-            ->assertOk()->assertJsonPath('data.status', 'draft');
-        $this->assertDatabaseHas('release_status_histories', ['release_id' => $release->id, 'to_status' => 'draft', 'user_id' => $this->admin->id]);
+        $this->api()->getJson("/api/v1/releases/{$release->id}")->assertOk()
+            ->assertJsonPath('data.workflow.available_actions', []);
+        $this->api()->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'submit'])
+            ->assertStatus(409)->assertJsonPath('error.code', 'transition_not_allowed');
     }
 
-    public function test_reviewer_steps_need_the_review_permission(): void
+    public function test_submitting_through_the_api_needs_the_submit_permission(): void
     {
-        $manager = $this->makeUser(SystemRole::ArtistManager);
-        $manager->givePermissionTo('api.tokens');
-        $release = $this->releaseWith(Artist::factory()->create(), ['status' => 'submitted']);
+        // Distribution managers can review but not submit releases.
+        $reviewer = $this->makeUser(SystemRole::DistributionManager);
+        $reviewer->givePermissionTo('api.tokens');
+        $this->assertFalse($reviewer->can('releases.submit'));
+        $release = $this->releaseWith(Artist::factory()->create());
+        $token = $this->token($reviewer, ['releases:write']);
 
-        $this->api($this->token($manager))->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'start_review'])
-            ->assertStatus(409)->assertJsonPath('error.details.available_actions', ['withdraw']);
-        $this->assertSame('submitted', $release->fresh()->status->value);
+        $this->api($token)->getJson("/api/v1/releases/{$release->id}")
+            ->assertOk()->assertJsonPath('data.workflow.available_actions', []);
+        $this->api($token)->postJson("/api/v1/releases/{$release->id}/workflow", ['action' => 'submit'])
+            ->assertStatus(409)->assertJsonPath('error.details.available_actions', []);
     }
 
     // ------------------------------------------------------------ tracks

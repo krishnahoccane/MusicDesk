@@ -4,6 +4,59 @@ LabelDesk - Change log
 Music label management for independent labels. Licensed by MusicDesk.tech.
 All notable changes, newest first. Versions follow Semantic Versioning.
 
+Version 4.4.1 (2026-12-02)
+==========================
+
+Added
+-----
+  * Quality Control module. A new Quality Control section in the sidebar (between Catalog and
+    Business) gathers every release in review: QC Queue, Approved, Rejected, Drafts, Takedown
+    and Reverted. Each list has its own filters, search, status indicators and pagination, and
+    the sidebar shows pending counts for the queue, reverted and takedown lists.
+  * Configurable QC workflows. A QC review runs as a sequence of steps, each with a name,
+    description, reviewer instructions and one or more assigned reviewers. A default workflow —
+    Metadata → Artwork → Audio — is created on a fresh install and can be edited. Build and
+    manage workflows in Settings → QC Workflow: create, activate, deactivate, add, rename,
+    duplicate, delete and reorder steps (drag-and-drop), and assign reviewers per step.
+  * Per-release QC review page with the release details, a step-by-step timeline and only the
+    actions the current reviewer is allowed to take: Approve step, Reject, Revert to a previous
+    step, Revert to the submitting user and Add an internal comment.
+  * Reject with a reason. Rejecting stops the workflow, records the reason, reviewer, time and
+    any comments, notifies the submitter and makes the release editable again. Resubmitting
+    creates a new revision, resets all steps and restarts from the first step; the rejection
+    history is preserved and no earlier approval carries over.
+  * Revert, separate from rejection: send a submission back to an earlier step (approvals from
+    that step onward are invalidated, earlier ones kept, and the review resumes in order) or
+    back to the submitting user for corrections. Both keep the full audit history.
+  * Immutable QC audit trail and notifications (reusing the existing e-mail infrastructure):
+    reviewers are notified when a step reaches them, and submitters when their release is
+    approved, rejected or returned.
+
+Changed
+-------
+  * The approval workflow moved out of Releases and into Quality Control. The release page no
+    longer has approval buttons, reviewer assignment or workflow settings — it is now only for
+    managing the release and shows the release's QC status and a link to its QC review.
+    Submitting a release validates it against the completeness checklist, saves it, opens a QC
+    submission, places it in the QC Queue at step 1 and notifies the first step's reviewers. A
+    release is not eligible for delivery until it has passed every QC step.
+  * Multiple reviewers per step. Any assigned reviewer may act; the first decision wins and is
+    recorded with the deciding reviewer, and duplicate or conflicting decisions on an already-
+    decided step are prevented. Reviewers cannot approve their own submissions unless they are
+    an administrator.
+  * Delivery takedowns stay in Distribution and now also appear under Quality Control →
+    Takedown, kept separate from QC approval.
+  * REST API: the release workflow endpoint now reflects Quality Control — the release-level
+    actions are submit and resubmit (reviewer decisions belong to the QC module). GET
+    /releases/{id} reports the available actions, and /reference lists them under
+    workflow_actions.
+
+Notes
+-----
+  * Existing releases, users, permissions, customer data and integrations are preserved. The new
+    QC tables are added by migration, and the default workflow is seeded without touching
+    existing records.
+
 Version 4.4.0 (2026-11-27)
 ==========================
 

@@ -10,7 +10,6 @@ use App\Enums\ReleaseStatus;
 use App\Enums\ReleaseType;
 use App\Models\Genre;
 use App\Models\Language;
-use App\Services\Catalog\ReleaseWorkflow;
 use App\Support\ArtistAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +54,7 @@ class MetaController extends Controller
             'release_types' => $values(ReleaseType::class),
             'release_statuses' => $values(ReleaseStatus::class),
             'contributor_roles' => $values(ContributorRole::class),
-            'workflow_actions' => array_keys(ReleaseWorkflow::labels()),
+            'workflow_actions' => array_keys(ReleaseController::ACTIONS),
         ]);
     }
 }
