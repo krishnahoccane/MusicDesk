@@ -62,10 +62,13 @@ Last updated: 2026-12-02.
 - ✅ Down the chain: approval/rejection/return cascade to the child the release arrived from, hop by hop, preserving the original **reason** and the **deciding tier** (`source_domain`) unchanged. An upstream reject/return reopens this node's (closed) submission and makes the release editable again; an approval relays without reopening a passed release; the origin leaf is the end of the chain. Inbound `qc/decision` endpoint behind `node.auth` (parent-only).
 - ✅ Tests: disabled auto-accept+forward, enabled wait-then-forward, rejection cascade preserving reason/source, approval relay without reopening, origin-leaf reopen + no further send, endpoint parent-signature required (401 unsigned / 200 signed). Suite → 37 tests, 165 assertions OK.
 
-## Phase 6 — Webhooks
-- ⬜ `enterprise_webhook_endpoints/events/deliveries`; HMAC; timestamp; event IDs; idempotency; retries; loop/dup guard; ordering/version.
-- ⬜ Background task: delivery + retry with backoff.
-- ⬜ Tests: idempotency, retry, ordering, loop-prevention, HMAC, timestamp.
+## Phase 6 — Webhooks ✅
+- ✅ `enterprise_webhook_endpoints` (URL + encrypted secret + subscribed types), `enterprise_webhook_events` (unique `event_id`, per-install monotonic `sequence`, `version`, `received` flag), `enterprise_webhook_deliveries` (unique `(endpoint_id, event_id)`, attempts + `next_attempt_at`) + models.
+- ✅ `WebhookEmitter`: `emit()` records a local event and fans out one pending delivery per active, subscribed endpoint; `ingest()` dedups inbound by `event_id` and marks it `received` so it is never re-delivered (loop prevention). Sequence is monotonic for ordering.
+- ✅ `WebhookSigner` (HMAC-SHA256 over `timestamp\nbody`, timestamp + event-id + delivery-id headers) and `WebhookDispatcher` (`runDue`: ordered by sequence, SSRF-checked HTTPS, signed; retries on the configured backoff schedule; marks `dead` at the attempt cap — never retried forever).
+- ✅ Background delivery via the core automatic-tasks loop (`backgroundTask('enterprise_webhooks', 1, …)`), no cron.
+- ✅ Inbound `webhooks/receive` behind `node.auth`: idempotent by `event_id`, drops events whose `source_domain` is this install (loop guard). QC propagation emits `release.forwarded` / `qc.approved` / `qc.rejected` / `qc.reverted_user` (best-effort; a webhook failure never breaks QC).
+- ✅ Tests: fan-out to subscribed endpoints only, monotonic sequence, ingest idempotency + no re-delivery, signed ordered delivery (signature verified), retry→backoff→dead at cap, signer tamper/stale/wrong-secret, receive idempotency + loop guard. Suite → 44 tests, 197 assertions OK.
 
 ## Phase 7 — Admin UI
 - ⬜ Enterprise nav section + pages: overview, hierarchy, connected installs, white-label requests, domain authorization, allowance, QC config, sync monitoring, webhook logs, enterprise audit logs.
