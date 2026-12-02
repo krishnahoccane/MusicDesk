@@ -32,7 +32,7 @@ class ReleaseSubmission
             return null; // this installation is the top of its own chain
         }
 
-        $mapping = $this->localMapping($release);
+        $mapping = $this->localMapping($release, $submittedByName);
         $payload = $this->payload->build($release);
 
         $response = $this->transport->toParent('release/submit', [
@@ -55,13 +55,19 @@ class ReleaseSubmission
 
         $this->streamMedia($release, $payload);
 
+        // Media is attached on the parent; tell it the mirror is complete so it enters QC up there.
+        $this->transport->toParent('release/finalize', [
+            'origin_node_uuid' => $mapping->origin_node_uuid,
+            'origin_release_id' => $mapping->origin_release_id,
+        ]);
+
         return $mapping;
     }
 
     /** Ensure a mapping exists; when this installation originated the release, it is the origin. */
-    protected function localMapping(Release $release): EnterpriseReleaseMapping
+    protected function localMapping(Release $release, ?string $submittedByName = null): EnterpriseReleaseMapping
     {
-        return EnterpriseReleaseMapping::query()->firstOrCreate(
+        $mapping = EnterpriseReleaseMapping::query()->firstOrCreate(
             ['release_id' => $release->id],
             [
                 'origin_node_uuid' => $this->identity->uuid(),
@@ -69,10 +75,17 @@ class ReleaseSubmission
                 'origin_release_id' => $release->id,
                 'upc' => $release->upc,
                 'isrcs' => $release->tracks()->pluck('isrc')->filter()->values()->all(),
+                'submitted_by_name' => $submittedByName,
                 'direction' => 'local',
                 'hop_path' => [$this->identity->uuid()],
             ],
         );
+
+        if ($submittedByName && $mapping->submitted_by_name !== $submittedByName) {
+            $mapping->update(['submitted_by_name' => $submittedByName]);
+        }
+
+        return $mapping;
     }
 
     /** @param array<string, mixed> $payload */

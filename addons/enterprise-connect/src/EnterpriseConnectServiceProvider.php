@@ -2,8 +2,10 @@
 
 namespace LabelDesk\Addons\EnterpriseConnect;
 
+use App\Models\QcEvent;
 use App\Plugins\AddonServiceProvider;
 use LabelDesk\Addons\EnterpriseConnect\Http\Middleware\AuthenticateNode;
+use LabelDesk\Addons\EnterpriseConnect\Observers\QcEventObserver;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\ConnectToParent;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\ProfileCredentials;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\UserWhiteLabel;
@@ -72,8 +74,12 @@ class EnterpriseConnectServiceProvider extends AddonServiceProvider
         $this->profileSection('enterprise-connect::profile-section');
         $this->userFormSection('enterprise-connect::user-whitelabel-section');
 
-        // Phases 4–7 wire up the enterprise admin navigation section, the QcEvent
-        // observer, webhooks and the background sync loop here as each is implemented.
+        // Multi-tier QC propagation: react to the core engine's immutable audit rows
+        // (the engine fires no Laravel events) to forward up / cascade decisions down.
+        QcEvent::observe(QcEventObserver::class);
+
+        // Phases 6–7 wire up webhooks, the enterprise admin navigation section and the
+        // background sync loop here as each is implemented.
     }
 
     /** Enterprise records are kept on uninstall: they document what was exchanged across the chain. */

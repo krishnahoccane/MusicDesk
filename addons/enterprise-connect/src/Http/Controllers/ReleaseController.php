@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use LabelDesk\Addons\EnterpriseConnect\Models\EnterpriseReleaseMapping;
 use LabelDesk\Addons\EnterpriseConnect\Services\Media\MediaReceiver;
+use LabelDesk\Addons\EnterpriseConnect\Services\Qc\QcPropagator;
 use LabelDesk\Addons\EnterpriseConnect\Services\Release\ReleaseMirror;
 use LabelDesk\Addons\EnterpriseConnect\Support\ServiceActor;
 use RuntimeException;
@@ -30,6 +31,7 @@ class ReleaseController
         protected ServiceActor $serviceActor,
         protected TrackService $tracks,
         protected ReleaseService $releases,
+        protected QcPropagator $qc,
     ) {}
 
     public function submit(Request $request): JsonResponse
@@ -115,6 +117,34 @@ class ReleaseController
         }
 
         return response()->json(['stored' => true]);
+    }
+
+    /**
+     * All media is streamed and attached; the mirror is complete. Put it into this tier's QC stage
+     * (QcPropagator forwards further up itself when this tier's QC is disabled or once it passes).
+     */
+    public function finalize(Request $request): JsonResponse
+    {
+        if ($this->childPeer($request) === null) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $mapping = EnterpriseReleaseMapping::query()
+            ->where('origin_node_uuid', $request->input('origin_node_uuid'))
+            ->where('origin_release_id', $request->input('origin_release_id'))
+            ->first();
+
+        if ($mapping === null || $mapping->release === null) {
+            return response()->json(['message' => 'No mirror to finalize.'], 404);
+        }
+
+        try {
+            $this->qc->ingest($mapping->release);
+        } catch (Throwable $e) {
+            return response()->json(['message' => 'Could not start QC: '.$e->getMessage()], 422);
+        }
+
+        return response()->json(['queued' => true]);
     }
 
     /** Attach a completed media file to the target track (audio) or release (artwork). */

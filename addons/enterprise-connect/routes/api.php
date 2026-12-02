@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\ConnectController;
+use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\QcController;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\ReleaseController;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\WhiteLabelController;
 
@@ -27,5 +28,10 @@ Route::prefix('enterprise')->group(function () {
         Route::post('release/media/init', [ReleaseController::class, 'mediaInit'])->name('enterprise.api.release.media.init');
         Route::post('release/media/chunk', [ReleaseController::class, 'mediaChunk'])->name('enterprise.api.release.media.chunk');
         Route::post('release/media/complete', [ReleaseController::class, 'mediaComplete'])->name('enterprise.api.release.media.complete');
+        // Finalize: media is streamed, put the mirror into this tier's QC stage (up the chain).
+        Route::post('release/finalize', [ReleaseController::class, 'finalize'])->name('enterprise.api.release.finalize');
+
+        // QC decisions travel down: approval/rejection/return relayed one hop toward the origin.
+        Route::post('qc/decision', [QcController::class, 'decision'])->name('enterprise.api.qc.decision');
     });
 });
