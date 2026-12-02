@@ -79,8 +79,10 @@ class EnterpriseConnectServiceProvider extends AddonServiceProvider
         // (the engine fires no Laravel events) to forward up / cascade decisions down.
         QcEvent::observe(QcEventObserver::class);
 
-        // Phases 6–7 wire up webhooks, the enterprise admin navigation section and the
-        // background sync loop here as each is implemented.
+        // Webhook delivery + retries, run by the core automatic-tasks loop (no cron).
+        $this->backgroundTask('enterprise_webhooks', 1, fn () => $this->app->make(WebhookDispatcher::class)->runDue(), 'Enterprise webhook delivery');
+
+        // Phase 7 wires up the enterprise admin navigation section here.
     }
 
     /** Enterprise records are kept on uninstall: they document what was exchanged across the chain. */

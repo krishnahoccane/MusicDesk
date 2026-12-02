@@ -14,8 +14,10 @@ use LabelDesk\Addons\EnterpriseConnect\Models\EnterpriseInstallation;
 use LabelDesk\Addons\EnterpriseConnect\Models\EnterpriseReleaseMapping;
 use LabelDesk\Addons\EnterpriseConnect\Services\NodeTransport;
 use LabelDesk\Addons\EnterpriseConnect\Services\Release\ReleaseSubmission;
+use LabelDesk\Addons\EnterpriseConnect\Services\Webhooks\WebhookEmitter;
 use LabelDesk\Addons\EnterpriseConnect\Support\NodeIdentity;
 use LabelDesk\Addons\EnterpriseConnect\Support\ServiceActor;
+use Throwable;
 
 /**
  * Multi-tier Quality Control propagation. This never duplicates the v4.4.1 QC
@@ -48,7 +50,18 @@ class QcPropagator
         protected NodeTransport $transport,
         protected ReleaseSubmission $submission,
         protected NodeIdentity $identity,
+        protected WebhookEmitter $webhooks,
     ) {}
+
+    /** Emit a webhook event for a chain happening; never let a webhook failure break QC. */
+    protected function emit(string $type, array $payload): void
+    {
+        try {
+            $this->webhooks->emit($type, $payload);
+        } catch (Throwable) {
+            // best-effort: webhook delivery is retried by the background task
+        }
+    }
 
     // ------------------------------------------------------------ settings
 
@@ -124,7 +137,9 @@ class QcPropagator
             } finally {
                 self::$applying = false;
             }
-            EnterpriseReleaseMapping::forRelease($release->id)?->update(['qc_state' => 'forwarded']);
+            $fresh = EnterpriseReleaseMapping::forRelease($release->id);
+            $fresh?->update(['qc_state' => 'forwarded']);
+            $this->emit('release.forwarded', ['release_id' => $release->id, 'origin_release_id' => $fresh?->origin_release_id, 'upstream_release_id' => $fresh?->upstream_release_id]);
 
             return;
         }
@@ -133,6 +148,7 @@ class QcPropagator
         // enterprise-wide, so the approval cascades down to the origin.
         if ($mapping && $mapping->via_domain) {
             $mapping->update(['qc_state' => 'approved']);
+            $this->emit('qc.approved', ['release_id' => $release->id, 'origin_release_id' => $mapping->origin_release_id, 'final' => true]);
             $this->cascadeDown($mapping, 'approved', null, $this->identity->domain());
         }
     }
@@ -162,6 +178,7 @@ class QcPropagator
         }
 
         $mapping->update(['qc_state' => $decision]);
+        $this->emit('qc.'.$decision, ['release_id' => $release->id, 'origin_release_id' => $mapping->origin_release_id, 'reason' => $reason]);
         $this->cascadeDown($mapping, $decision, $reason, $this->identity->domain());
     }
 
