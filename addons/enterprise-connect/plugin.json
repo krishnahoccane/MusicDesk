@@ -1,0 +1,11 @@
+{
+    "slug": "enterprise-connect",
+    "name": "Enterprise Connect",
+    "version": "1.0.0",
+    "addon": "enterprise_connect",
+    "description": "Chain-based multi-tier label hierarchy: connect installations parent-to-child, propagate releases, metadata, takedowns and Quality Control decisions up the chain to a root host, with white-label control, secure credentials, webhooks and enterprise audit logging.",
+    "author": "MusicDesk",
+    "requires": "4.4.1",
+    "namespace": "LabelDesk\\Addons\\EnterpriseConnect\\",
+    "provider": "LabelDesk\\Addons\\EnterpriseConnect\\EnterpriseConnectServiceProvider"
+}

@@ -159,4 +159,10 @@
             @endif
         </div>
     </div>
+
+    @if ($editing)
+        @foreach (app(\App\Plugins\PluginRegistry::class)->userFormSections as $section)
+            @include($section['view'], ['user' => $user])
+        @endforeach
+    @endif
 </div>

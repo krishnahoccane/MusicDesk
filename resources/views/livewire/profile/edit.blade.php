@@ -95,6 +95,10 @@
             </div>
         </div>
     </div>
+
+    @foreach (app(\App\Plugins\PluginRegistry::class)->profileSections as $section)
+        @include($section['view'], ['user' => $user])
+    @endforeach
     @script
 <script>
     $wire.on('profile-theme-changed', ({ theme }) => {

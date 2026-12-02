@@ -133,8 +133,26 @@ abstract class AddonServiceProvider extends ServiceProvider
         $this->registry()->fileSource($resolver, $this->slug());
     }
 
+    /** Block data-changing requests under an extra condition; see PluginRegistry::writeGuard(). */
+    protected function writeGuard(callable $guard): void
+    {
+        $this->registry()->writeGuard($guard, $this->slug());
+    }
+
     protected function dashboardWidget(string $view): void
     {
         $this->registry()->dashboardWidget($view, $this->slug());
+    }
+
+    /** Render a section on the user create/edit screen; the view receives the subject `$user` (null on create). */
+    protected function userFormSection(string $view): void
+    {
+        $this->registry()->userFormSection($view, $this->slug());
+    }
+
+    /** Render a section on the signed-in user's own profile page; the view receives the current `$user`. */
+    protected function profileSection(string $view): void
+    {
+        $this->registry()->profileSection($view, $this->slug());
     }
 }

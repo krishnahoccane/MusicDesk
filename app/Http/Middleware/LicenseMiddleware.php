@@ -36,16 +36,23 @@ class LicenseMiddleware
         $snapshot = $this->license->snapshot();
         View::share('licenseSnapshot', $snapshot);
 
-        if (! $snapshot->allowsWrites()
+        if (! $this->license->allowsWrites()
             && ! $request->isMethodSafe()
             && ! $request->routeIs(...$this->alwaysAllowed)) {
+            // Distinguish an add-on write-block (e.g. enterprise not connected)
+            // from the license restricted mode, so the user is sent to the right
+            // place with the right message.
+            $block = $snapshot->allowsWrites() ? $this->license->writeBlock() : null;
+
             if ($request->expectsJson()) {
-                abort(403, $snapshot->reason ?? __('License restricted.'));
+                abort(403, $block['message'] ?? $snapshot->reason ?? __('License restricted.'));
             }
 
-            return redirect()->route('license.show')->with('toast', [
+            $route = $block['route'] ?? 'license.show';
+
+            return redirect()->route(\Illuminate\Support\Facades\Route::has($route) ? $route : 'license.show')->with('toast', [
                 'type' => 'danger',
-                'message' => __('Changes are disabled until the license is verified.'),
+                'message' => $block['message'] ?? __('Changes are disabled until the license is verified.'),
             ]);
         }
 
