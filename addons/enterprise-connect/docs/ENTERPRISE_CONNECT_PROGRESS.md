@@ -78,12 +78,18 @@ Last updated: 2026-12-02.
   - **Audit log** (`enterprise.view`): filterable, paginated enterprise audit trail.
 - ✅ Tests: overview renders for an authorized user, all three pages forbidden without permission, QC toggle persists + is audited, webhook add (events parsed, secret shown once) + remove + audited, unsafe webhook URL rejected. Suite → 49 tests, 216 assertions OK.
 
-## Phase 8 — Harden, docs, build
-- ⬜ Remaining docs (architecture, hierarchy, root-host, white-label, onboarding, credentials, release API, QC propagation, webhooks, security, data model) + the two platform docs.
-- ⬜ Full addon test run (`php vendor/bin/phpunit addons/enterprise-connect`) + migrations on dev.
-- ⬜ Signed build via `scripts/build-plugin.php`; verify zip opens with the portal packager.
+## Phase 8 — Harden, docs, build ✅
+- ✅ Descriptive docs written: `ARCHITECTURE.md`, `HIERARCHY.md`, `ROOT_HOST.md`, `ONBOARDING.md`, `CREDENTIALS.md`, `WHITE_LABEL.md`, `RELEASE_API.md`, `QC_PROPAGATION.md`, `WEBHOOKS.md`, `SECURITY.md`, `DATA_MODEL.md`, plus `MUSICDESK_PLATFORM_REQUIRED_CHANGES.md` and `MUSICDESK_LICENSING_PORTAL_UPDATES.md`.
+- ✅ `CHANGELOG.md` + `CHANGELOG.txt` filled out for 1.0.0 (both ship in every zip).
+- ✅ Full addon test run: **49 tests, 216 assertions OK**. Migrations validated by the suite (RefreshDatabase); all are create-if-missing and never drop.
+- ✅ Signed build via `scripts/build-plugin.php` → `build/plugins/enterprise-connect-1.0.0.zip` (self-verifies on build).
+- ✅ Verified end-to-end with the **portal** packager (`App\Licensing\PluginPackager::verifyFile` against `PluginKeys::publicKey()`): `slug=enterprise-connect version=1.0.0 addon_code=enterprise_connect requires=4.4.1`.
 
 ## Platform/portal changes tracker
-- ⛔ Core: `userFormSections`/`profileSections` hooks (this repo) — planned Phase 1.
-- ⛔ Core: production-lock hook — planned Phase 1.
-- ⛔ Portal: root-host registration column + `/enterprise/root-host`, domain-authorization, enterprise host-migration — documented, not in portal.
+- ✅ Core (this repo): `userFormSections`/`profileSections` hooks + `writeGuard` (production lock) + background-task/navigation reuse. See `MUSICDESK_PLATFORM_REQUIRED_CHANGES.md`.
+- ⛔ Portal: root-host registration column + `/enterprise/root-host`, enterprise membership lookup, domain-authorization record, enterprise host-migration — **documented** in `MUSICDESK_LICENSING_PORTAL_UPDATES.md`, client ready and degrades safely; not yet in the portal.
+
+## Build
+- Signed package: `build/plugins/enterprise-connect-1.0.0.zip`. Rebuild:
+  `php scripts/build-plugin.php addons/enterprise-connect --key=<plugin-signing.key> --out=build/plugins`
+  (the signing key lives only on the portal side and is never committed).
