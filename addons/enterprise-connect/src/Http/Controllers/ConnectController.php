@@ -58,6 +58,9 @@ class ConnectController
             ],
         );
 
+        app(\LabelDesk\Addons\EnterpriseConnect\Services\EnterpriseAudit::class)
+            ->log('connection.connected', __('Child :domain connected at depth :depth', ['domain' => $childDomain, 'depth' => $connection->depth]), $childDomain);
+
         return response()->json([
             'parent_domain' => $this->identity->domain(),
             'parent_node_uuid' => $this->identity->uuid(),

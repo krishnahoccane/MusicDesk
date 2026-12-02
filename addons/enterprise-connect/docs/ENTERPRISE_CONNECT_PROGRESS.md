@@ -70,8 +70,13 @@ Last updated: 2026-12-02.
 - ✅ Inbound `webhooks/receive` behind `node.auth`: idempotent by `event_id`, drops events whose `source_domain` is this install (loop guard). QC propagation emits `release.forwarded` / `qc.approved` / `qc.rejected` / `qc.reverted_user` (best-effort; a webhook failure never breaks QC).
 - ✅ Tests: fan-out to subscribed endpoints only, monotonic sequence, ingest idempotency + no re-delivery, signed ordered delivery (signature verified), retry→backoff→dead at cap, signer tamper/stale/wrong-secret, receive idempotency + loop guard. Suite → 44 tests, 197 assertions OK.
 
-## Phase 7 — Admin UI
-- ⬜ Enterprise nav section + pages: overview, hierarchy, connected installs, white-label requests, domain authorization, allowance, QC config, sync monitoring, webhook logs, enterprise audit logs.
+## Phase 7 — Admin UI ✅
+- ✅ `enterprise_audit_logs` table + model + `EnterpriseAudit` logger (append-only; actor name kept on the row). Logged at the connection handshake, QC config changes and webhook add/remove.
+- ✅ Enterprise nav section (`Enterprise`) + full-page Livewire routes, permission-gated:
+  - **Overview** (`enterprise.view`): root-host status + hierarchy (known nodes), parent link, connected children, pending white-label requests, domain authorization, recent release sync (sync monitoring), and the per-tier **QC config** toggle (`enterprise.manage`).
+  - **Webhooks** (`enterprise.manage`): add endpoint (SSRF-checked URL; signing secret generated + shown once), pause/resume, remove, recent deliveries with status.
+  - **Audit log** (`enterprise.view`): filterable, paginated enterprise audit trail.
+- ✅ Tests: overview renders for an authorized user, all three pages forbidden without permission, QC toggle persists + is audited, webhook add (events parsed, secret shown once) + remove + audited, unsafe webhook URL rejected. Suite → 49 tests, 216 assertions OK.
 
 ## Phase 8 — Harden, docs, build
 - ⬜ Remaining docs (architecture, hierarchy, root-host, white-label, onboarding, credentials, release API, QC propagation, webhooks, security, data model) + the two platform docs.

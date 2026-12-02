@@ -7,6 +7,9 @@ use App\Plugins\AddonServiceProvider;
 use LabelDesk\Addons\EnterpriseConnect\Http\Middleware\AuthenticateNode;
 use LabelDesk\Addons\EnterpriseConnect\Observers\QcEventObserver;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\ConnectToParent;
+use LabelDesk\Addons\EnterpriseConnect\Livewire\EnterpriseAudit;
+use LabelDesk\Addons\EnterpriseConnect\Livewire\EnterpriseOverview;
+use LabelDesk\Addons\EnterpriseConnect\Livewire\EnterpriseWebhooks;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\ProfileCredentials;
 use LabelDesk\Addons\EnterpriseConnect\Livewire\UserWhiteLabel;
 use LabelDesk\Addons\EnterpriseConnect\Portal\EnterprisePortalClient;
@@ -63,6 +66,9 @@ class EnterpriseConnectServiceProvider extends AddonServiceProvider
         Livewire::component('enterprise-connect.connect', ConnectToParent::class);
         Livewire::component('enterprise-connect.profile-credentials', ProfileCredentials::class);
         Livewire::component('enterprise-connect.user-whitelabel', UserWhiteLabel::class);
+        Livewire::component('enterprise-connect.overview', EnterpriseOverview::class);
+        Livewire::component('enterprise-connect.webhooks', EnterpriseWebhooks::class);
+        Livewire::component('enterprise-connect.audit', EnterpriseAudit::class);
 
         $this->permissions('enterprise_connect', 'Enterprise Connect', self::PERMISSIONS);
 
@@ -82,7 +88,10 @@ class EnterpriseConnectServiceProvider extends AddonServiceProvider
         // Webhook delivery + retries, run by the core automatic-tasks loop (no cron).
         $this->backgroundTask('enterprise_webhooks', 1, fn () => $this->app->make(WebhookDispatcher::class)->runDue(), 'Enterprise webhook delivery');
 
-        // Phase 7 wires up the enterprise admin navigation section here.
+        // Enterprise admin navigation section.
+        $this->navigation('Enterprise', ['label' => 'Overview', 'icon' => 'network', 'route' => 'enterprise.overview', 'active' => 'enterprise.overview', 'permission' => 'enterprise.view']);
+        $this->navigation('Enterprise', ['label' => 'Webhooks', 'icon' => 'webhook', 'route' => 'enterprise.webhooks', 'active' => 'enterprise.webhooks', 'permission' => 'enterprise.manage']);
+        $this->navigation('Enterprise', ['label' => 'Audit log', 'icon' => 'scroll-text', 'route' => 'enterprise.audit', 'active' => 'enterprise.audit', 'permission' => 'enterprise.view']);
     }
 
     /** Enterprise records are kept on uninstall: they document what was exchanged across the chain. */
