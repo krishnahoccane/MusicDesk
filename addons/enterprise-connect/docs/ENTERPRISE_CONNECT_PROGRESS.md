@@ -55,11 +55,12 @@ Last updated: 2026-12-02.
 - ✅ Tests: mirror preserves UPC/ISRC + provenance + idempotency; media integrity/tamper/oversize/bad-MIME; signed submit endpoint creates mirror. Suite → 31 tests, 143 assertions OK.
 - Note: real audio attach through `TrackService::setAudio` needs a real master (core `AudioInspector`); exercised by core track tests, not faked here.
 
-## Phase 5 — QC propagation
-- ⬜ `QcEvent` Eloquent observer → enterprise propagation.
-- ⬜ Per-tier QC enable setting; disabled = auto-`approveStep` then forward.
-- ⬜ Approval/rejection/revert cascade preserving reason/source.
-- ⬜ Tests: multi-tier QC enabled/disabled, revert cascade.
+## Phase 5 — QC propagation ✅
+- ✅ `QcEvent` Eloquent observer (`QcEventObserver`) → `QcPropagator`. The core engine fires no Laravel events, so we react to its immutable audit rows and drive the SAME engine — never a second QC engine.
+- ✅ Per-tier QC enable setting (`EnterpriseInstallation` self-node `meta.qc_enabled`, default on). Governs only this node's stage: **enabled** waits for reviewers and forwards on `completed`; **disabled** auto-accepts (`approveStep` with the service actor) then forwards. A disabled tier can never bypass another tier's QC.
+- ✅ Up the chain: `onCompleted` forwards via `ReleaseSubmission` (origin identity + ISRC/UPC preserved); a mirror reaching the root (no parent) is approved enterprise-wide and cascades down. Inbound `release/finalize` endpoint puts a complete mirror into this tier's QC (`QcPropagator::ingest`).
+- ✅ Down the chain: approval/rejection/return cascade to the child the release arrived from, hop by hop, preserving the original **reason** and the **deciding tier** (`source_domain`) unchanged. An upstream reject/return reopens this node's (closed) submission and makes the release editable again; an approval relays without reopening a passed release; the origin leaf is the end of the chain. Inbound `qc/decision` endpoint behind `node.auth` (parent-only).
+- ✅ Tests: disabled auto-accept+forward, enabled wait-then-forward, rejection cascade preserving reason/source, approval relay without reopening, origin-leaf reopen + no further send, endpoint parent-signature required (401 unsigned / 200 signed). Suite → 37 tests, 165 assertions OK.
 
 ## Phase 6 — Webhooks
 - ⬜ `enterprise_webhook_endpoints/events/deliveries`; HMAC; timestamp; event IDs; idempotency; retries; loop/dup guard; ordering/version.

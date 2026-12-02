@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\ConnectController;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\QcController;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\ReleaseController;
+use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\WebhookController;
 use LabelDesk\Addons\EnterpriseConnect\Http\Controllers\WhiteLabelController;
 
 /*
@@ -33,5 +34,8 @@ Route::prefix('enterprise')->group(function () {
 
         // QC decisions travel down: approval/rejection/return relayed one hop toward the origin.
         Route::post('qc/decision', [QcController::class, 'decision'])->name('enterprise.api.qc.decision');
+
+        // Inbound webhook events from a chain peer (idempotent + loop-safe).
+        Route::post('webhooks/receive', [WebhookController::class, 'receive'])->name('enterprise.api.webhooks.receive');
     });
 });

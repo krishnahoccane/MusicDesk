@@ -13,6 +13,7 @@ use LabelDesk\Addons\EnterpriseConnect\Portal\EnterprisePortalClient;
 use LabelDesk\Addons\EnterpriseConnect\Portal\EnterprisePortalContract;
 use LabelDesk\Addons\EnterpriseConnect\Services\ProductionLock;
 use LabelDesk\Addons\EnterpriseConnect\Services\RootHostDetector;
+use LabelDesk\Addons\EnterpriseConnect\Services\Webhooks\WebhookDispatcher;
 use LabelDesk\Addons\EnterpriseConnect\Support\NodeIdentity;
 use Livewire\Livewire;
 
